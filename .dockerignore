@@ -1,0 +1,11 @@
+# O que NÃO entra no build da imagem
+.git
+.github
+.devcontainer
+.vscode
+.env*
+terraform
+grafana
+scripts
+**/__pycache__
+*.md

@@ -1,7 +1,23 @@
-# global requirements
-gunicorn==22.0.0
-uvicorn==0.23.2
-fastapi==0.111.1
-psycopg2
-SQLAlchemy==2.0.31
-sqlmodel==0.0.20
+# Versões fixadas: a imagem construída hoje e daqui a seis meses usa as mesmas bibliotecas.
+# Servidor web
+gunicorn==27.0.1
+uvicorn[standard]==0.58.0
+uvicorn-worker==0.4.0
+
+# Aplicação
+fastapi==0.170.2
+starlette==1.11.2
+jinja2==3.1.6
+python-multipart==0.0.37
+python-dotenv==1.2.5
+
+# Banco. Manter o SQLAlchemy na série 2.0: a 2.1 usa psycopg (v3) por padrão e aqui usamos psycopg2.
+SQLAlchemy==2.0.59
+sqlmodel==0.0.56
+psycopg2==2.9.13
+
+# Observabilidade
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2
+opentelemetry-instrumentation-fastapi==0.67b2
+opentelemetry-instrumentation-sqlalchemy==0.67b2

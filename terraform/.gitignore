@@ -1,0 +1,7 @@
+# Valores com segredos, state e arquivos locais: nunca vão para o Git.
+# O .terraform.lock.hcl DEVE ir: ele fixa as versões dos providers.
+*.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+tfplan

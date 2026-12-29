@@ -1,0 +1,6 @@
+# Copie para terraform.tfvars e preencha. O terraform.tfvars NÃO vai para o Git.
+project_id        = "desafio-sre-SEUNOME-2027"
+github_repository = "SEU_USUARIO/msdocs-fastapi-postgresql-sample-app"
+alert_email       = "voce@exemplo.com"
+otlp_endpoint     = "https://otlp-gateway-prod-sa-east-1.grafana.net/otlp"
+otlp_headers      = "Authorization=Basic%20COLE_O_TOKEN_AQUI"

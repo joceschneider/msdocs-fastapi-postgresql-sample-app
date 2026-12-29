@@ -1,0 +1,44 @@
+# Ambiente local: uma miniatura da arquitetura da nuvem.
+#   app = Cloud Run | db = Cloud SQL | lgtm = Grafana Cloud
+# Uso: docker compose up --build  -> app em :8000, Grafana em :3000 (admin/admin)
+# As senhas abaixo só existem no seu computador.
+services:
+  app:
+    build: .
+    image: restaurant-app:local
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DBHOST: db
+      DBPORT: "5432"
+      DBNAME: restaurants
+      DBUSER: app_user
+      DBPASS: senha-local
+      OTEL_SERVICE_NAME: restaurant-app
+      # O CI define esta variável vazia para testar sem o Grafana
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT-http://lgtm:4318}
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: restaurants
+      POSTGRES_USER: app_user
+      POSTGRES_PASSWORD: senha-local
+    volumes:
+      - dados-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app_user -d restaurants"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  dados-postgres:
