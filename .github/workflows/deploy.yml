@@ -1,0 +1,106 @@
+name: CI/CD
+
+# CI (verificar, construir, testar) roda em todo Pull Request e na main.
+# CD (publicar) roda só na main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write # permite pedir o token temporário usado no login sem chave (WIF)
+
+# Um deploy por vez; um envio novo no mesmo Pull Request cancela a execução anterior
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.77.0
+  LOCAL_IMAGE: restaurant-app:local
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # Actions fixadas pelo hash do commit: uma tag pode ser movida, um hash não
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # ---------- CI ----------
+      - name: 1. Trivy (código, segredos, Dockerfile e Terraform)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" "$TRIVY_IMAGE" fs \
+            --scanners vuln,secret,misconfig --skip-dirs .devcontainer \
+            --severity HIGH,CRITICAL --exit-code 1 /src
+
+      - name: 2. Build da imagem
+        run: docker build -t "$LOCAL_IMAGE" .
+
+      - name: 3. Trivy (imagem)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$TRIVY_IMAGE" image \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$LOCAL_IMAGE"
+
+      - name: 4. Teste de fumaça (aplicação + Postgres)
+        env:
+          OTEL_EXPORTER_OTLP_ENDPOINT: "" # sem Grafana no CI
+        run: |
+          docker compose up -d --no-build app
+          scripts/smoke-test.sh http://localhost:8000
+
+      - name: Logs da aplicação, se algo falhou
+        if: failure()
+        run: docker compose logs app db || true
+
+      # ---------- CD: só na main ----------
+      - name: 5. Login na GCP (sem chave)
+        if: github.ref == 'refs/heads/main'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+
+      - name: Instalar o gcloud
+        if: github.ref == 'refs/heads/main'
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: 6. Push da imagem
+        if: github.ref == 'refs/heads/main'
+        env:
+          REGION: ${{ vars.GCP_REGION }}
+          # A tag é o hash do commit: dá para saber qual código está em cada revisão
+          IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.APP_NAME }}/app:${{ github.sha }}
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          docker tag "$LOCAL_IMAGE" "$IMAGE"
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: 7. Deploy no Cloud Run
+        if: github.ref == 'refs/heads/main'
+        env:
+          APP_NAME: ${{ vars.APP_NAME }}
+          REGION: ${{ vars.GCP_REGION }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          gcloud run services update "$APP_NAME" --image "$IMAGE" \
+            --region "$REGION" --project "$PROJECT_ID" --quiet
+
+      - name: 8. Verificação da URL pública
+        if: github.ref == 'refs/heads/main'
+        env:
+          APP_NAME: ${{ vars.APP_NAME }}
+          REGION: ${{ vars.GCP_REGION }}
+          PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          URL=$(gcloud run services describe "$APP_NAME" --region "$REGION" \
+            --project "$PROJECT_ID" --format='value(status.url)')
+          # Procura um texto da aplicação: um 200 da página de exemplo não basta
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors "$URL/create" | grep -q 'restaurant_name'
+          curl -fsS -o /dev/null --retry 5 --retry-delay 5 --retry-all-errors "$URL/"
+          echo "No ar: $URL" >> "$GITHUB_STEP_SUMMARY"

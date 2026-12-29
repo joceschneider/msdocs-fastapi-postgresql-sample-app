@@ -3,7 +3,10 @@ name = "fastapi_app"
 version = "1.0.0"
 description = "Create a restaurants review app with FastAPI and PostgreSQL"
 dependencies = [
-    "azure-monitor-opentelemetry",
+    "opentelemetry-sdk",
+    "opentelemetry-exporter-otlp-proto-http",
+    "opentelemetry-instrumentation-fastapi",
+    "opentelemetry-instrumentation-sqlalchemy",
     "fastapi",
     "jinja2",
     "uvicorn[standard]",
