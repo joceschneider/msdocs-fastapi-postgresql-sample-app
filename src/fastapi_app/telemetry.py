@@ -10,7 +10,7 @@ O destino e a autenticação vêm de variáveis de ambiente padrão do OpenTelem
 """
 
 import os
-import socket
+import uuid
 
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
@@ -26,11 +26,12 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 def setup_telemetry(app, engine):
     # "Resource" = etiqueta que identifica quem envia os dados. Cada processo (worker do
-    # gunicorn) tem um id próprio, para as métricas de um não sobrescreverem as do outro.
+    # gunicorn) sorteia um id próprio, para as métricas de um não se misturarem com as do outro.
+    # Nome da máquina + PID não basta: no Cloud Run eles podem se repetir entre instâncias.
     resource = Resource.create(
         {
             "service.name": os.getenv("OTEL_SERVICE_NAME", "restaurant-app"),
-            "service.instance.id": f"{socket.gethostname()}-{os.getpid()}",
+            "service.instance.id": str(uuid.uuid4()),
         }
     )
 
