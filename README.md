@@ -4,33 +4,11 @@ Deploy de uma aplicação **FastAPI + PostgreSQL** na Google Cloud, com infraest
 
 **Aplicação no ar:** <https://restaurant-app-t4ju7lxtsq-rj.a.run.app>
 
-O código da aplicação vem do exemplo [Azure-Samples/msdocs-fastapi-postgresql-sample-app](https://github.com/Azure-Samples/msdocs-fastapi-postgresql-sample-app). O que foi feito aqui está em [O que mudou em relação ao original](#o-que-mudou-em-relação-ao-original).
+O código da aplicação vem do exemplo [Azure-Samples/msdocs-fastapi-postgresql-sample-app](https://github.com/Azure-Samples/msdocs-fastapi-postgresql-sample-app).
 
 ## Arquitetura
 
-```mermaid
-flowchart LR
-    user([Usuário]) -->|HTTPS| run
-
-    subgraph gcp["Google Cloud · southamerica-east1"]
-        run["Cloud Run<br/>FastAPI · 0 a 2 instâncias"]
-        subgraph vpc["VPC privada"]
-            sql[("Cloud SQL<br/>PostgreSQL 16<br/>sem IP público")]
-        end
-        secrets["Secret Manager"]
-        registry["Artifact Registry"]
-        monitoring["Cloud Monitoring<br/>uptime check + 3 alertas"]
-    end
-
-    run -->|"IP privado + TLS"| sql
-    secrets -->|"senha do banco e token"| run
-    registry -->|imagem| run
-    monitoring -->|"testa a cada minuto"| run
-    monitoring -->|alerta| email([E-mail])
-    run -->|"métricas e traces (OpenTelemetry)"| grafana["Grafana Cloud"]
-    github["GitHub Actions"] -->|"push da imagem, sem chave (WIF)"| registry
-    github -->|deploy| run
-```
+A aplicação roda no Cloud Run e acessa o banco, no Cloud SQL, por uma rede privada (VPC). As métricas e os traces vão para o Grafana Cloud, e o Cloud Monitoring testa a URL e envia os alertas. O GitHub Actions gera a imagem e faz o deploy.
 
 A URL da aplicação é o único ponto de entrada público. O banco só responde dentro da rede privada.
 
@@ -215,18 +193,6 @@ terraform destroy
 | Sem domínio próprio nem WAF | Load Balancer com Cloud Armor na frente do Cloud Run |
 | Merge na `main` possível sem esperar o pipeline | Proteção da branch, exigindo os testes |
 | Aplicação sem login | Autenticação para criar e avaliar |
-
-## Um problema encontrado no caminho
-
-O dashboard chegou a mostrar cerca de 10 requisições por segundo, enquanto os logs do Cloud Run registravam 6 por minuto. O pico só existia quando havia duas instâncias no ar.
-
-A causa era o identificador de cada processo nas métricas, formado pelo nome da máquina e pelo número do processo. Ele se repetia entre as instâncias, e o Grafana lia duas contagens misturadas como reinícios do contador. Reproduzido localmente, 2 requisições por segundo apareciam como 9,9. Com um identificador único por processo, passaram a aparecer como 2,0.
-
-## O que mudou em relação ao original
-
-- **Novo:** `Dockerfile`, `docker-compose.yml`, `terraform/`, `grafana/`, `scripts/`, pipeline e telemetria (`src/fastapi_app/telemetry.py`).
-- **Removido:** infraestrutura e workflows do Azure, e o envio de dados ao Azure Monitor.
-- **Ajustado:** versões das bibliotecas, nome e ícone na interface e trechos incompatíveis com as versões novas. As funcionalidades são as mesmas.
 
 ## Licença
 
